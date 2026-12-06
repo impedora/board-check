@@ -1,0 +1,40 @@
+name: Impedora Board check
+description: Check KiCad boards for impedance, return paths, via stubs, loss, crosstalk and first-board mistakes on every push.
+author: Impedora
+branding:
+  icon: cpu
+  color: green
+inputs:
+  boards:
+    description: KiCad board files to check, as paths or globs separated by spaces.
+    default: '**/*.kicad_pcb'
+  fail-on:
+    description: Fail the job on findings at or above this level: fail, warn or never.
+    default: fail
+  version:
+    description: The impedora npm package version to run.
+    default: latest
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 20
+    - name: Board check
+      shell: bash
+      env:
+        BOARDS: ${{ inputs.boards }}
+        FAIL_ON: ${{ inputs.fail-on }}
+        IMPEDORA_VERSION: ${{ inputs.version }}
+      run: |
+        shopt -s globstar nullglob
+        status=0
+        found=0
+        for b in $BOARDS; do
+          case "$(basename "$b")" in _autosave-*|*-backups*) continue ;; esac
+          found=1
+          npx --yes "impedora@$IMPEDORA_VERSION" "$b" --fail-on "$FAIL_ON" || status=1
+          echo
+        done
+        if [ "$found" = 0 ]; then echo "::warning::No KiCad board matched: $BOARDS"; fi
+        exit $status
