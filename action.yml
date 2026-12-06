@@ -9,7 +9,7 @@ inputs:
     description: KiCad board files to check, as paths or globs separated by spaces.
     default: '**/*.kicad_pcb'
   fail-on:
-    description: Fail the job on findings at or above this level: fail, warn or never.
+    description: 'Fail the job on findings at or above this level: fail, warn or never.'
     default: fail
   version:
     description: The impedora npm package version to run.
