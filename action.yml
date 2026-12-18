@@ -12,8 +12,11 @@ inputs:
     description: 'Fail the job on findings at or above this level: fail, warn or never.'
     default: fail
   version:
-    description: The impedora npm package version to run.
+    description: 'The impedora npm package version to run. Pin one, such as 0.35.1, so the same board always gets the same checks.'
     default: latest
+  fail-on-empty:
+    description: 'Fail the job when no KiCad board matches the boards pattern: true or false.'
+    default: 'true'
 runs:
   using: composite
   steps:
@@ -26,15 +29,31 @@ runs:
         BOARDS: ${{ inputs.boards }}
         FAIL_ON: ${{ inputs.fail-on }}
         IMPEDORA_VERSION: ${{ inputs.version }}
+        FAIL_ON_EMPTY: ${{ inputs.fail-on-empty }}
       run: |
         shopt -s globstar nullglob
         status=0
-        found=0
+        boards=()
         for b in $BOARDS; do
           case "$(basename "$b")" in _autosave-*|*-backups*) continue ;; esac
-          found=1
-          npx --yes "impedora@$IMPEDORA_VERSION" "$b" --fail-on "$FAIL_ON" || status=1
+          boards+=("$b")
+        done
+        version="$(npx --yes "impedora@$IMPEDORA_VERSION" --version)" || { echo "::error::Could not run impedora@$IMPEDORA_VERSION"; exit 1; }
+        n=${#boards[@]}
+        echo "Impedora Board check $version (requested: $IMPEDORA_VERSION), $n board(s) matched"
+        if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+          printf '**Impedora Board check %s** · %s board(s) matched `%s`\n\n' "$version" "$n" "$BOARDS" >> "$GITHUB_STEP_SUMMARY"
+        fi
+        if [ "$n" = 0 ]; then
+          if [ "$FAIL_ON_EMPTY" = true ]; then
+            echo "::error::No KiCad board matched: $BOARDS. Nothing was checked."
+            exit 1
+          fi
+          echo "::warning::No KiCad board matched: $BOARDS. Nothing was checked."
+          exit 0
+        fi
+        for b in "${boards[@]}"; do
+          npx --yes "impedora@$version" "$b" --fail-on "$FAIL_ON" || status=1
           echo
         done
-        if [ "$found" = 0 ]; then echo "::warning::No KiCad board matched: $BOARDS"; fi
         exit $status

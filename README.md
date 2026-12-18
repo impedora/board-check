@@ -1,6 +1,6 @@
 # Impedora Board check for GitHub Actions
 
-Runs [Impedora Board check](https://impedora.com/board-check/) on the KiCad boards in your repository on every push and pull request. Findings show as annotations on the run, and the full report goes to the job summary.
+Runs [Impedora Board check](https://impedora.com/board-check/) on the KiCad boards in your repository on every push and pull request. Findings show as annotations on the run, and the full report goes to the job summary, headed by the Impedora version and how many boards were checked.
 
 It checks what passes DRC but can still stop a board working:
 
@@ -19,6 +19,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: impedora/board-check@v1
+        with:
+          version: 0.35.1   # pin a release so the same board always gets the same checks
 ```
 
 ## Inputs
@@ -27,8 +29,11 @@ jobs:
 |---|---|---|
 | `boards` | `**/*.kicad_pcb` | Board files to check, as paths or globs separated by spaces. |
 | `fail-on` | `fail` | Fail the job on findings at or above `fail`, `warn`, or `never`. |
-| `version` | `latest` | The `impedora` npm package version. |
+| `version` | `latest` | The `impedora` npm package version. Pin one so a new release never changes the result for an unchanged board. |
+| `fail-on-empty` | `true` | Fail the job when no board matches `boards`, so a moved KiCad folder can't pass with nothing checked. Set `false` to only warn. |
 
 Netclass impedance targets are read from the `.kicad_pro` next to each board. Refill zones in KiCad (press B) before you commit, so the planes are in the file.
+
+Findings you accepted with **Ignore** in the KiCad plugin or on impedora.com, and the fab stackup you picked there, are kept in `<board>.impedora.json` next to the board: commit it, and the run leaves those findings out and checks on that stackup.
 
 Findings are estimates from the board file, not a sign-off. Open the board at [impedora.com/board-check](https://impedora.com/board-check/) to see each one on the board.
