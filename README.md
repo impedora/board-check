@@ -1,6 +1,8 @@
 # Impedora Board check for GitHub Actions
 
-Runs [Impedora Board check](https://impedora.com/board-check/) on the KiCad boards in your repository on every push and pull request. Findings show as annotations on the run, and the full report goes to the job summary, headed by the Impedora version and how many boards were checked.
+[![Board check](https://img.shields.io/badge/board%20check-impedora-2ea44f)](https://impedora.com/board-check/)
+
+Runs [Impedora Board check](https://impedora.com/board-check/) on the KiCad boards in your repository on every push and pull request. Findings show as annotations on the run, and the full report goes to the job summary, headed by the Impedora version and how many boards were checked. On pull requests in public repositories, the report is also posted as one comment that updates on each push.
 
 It checks what passes DRC but can still stop a board working:
 
@@ -13,6 +15,9 @@ It checks what passes DRC but can still stop a board working:
 # .github/workflows/board-check.yml
 name: Board check
 on: [push, pull_request]
+permissions:
+  contents: read
+  pull-requests: write   # lets the report go on the pull request as a comment
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -31,6 +36,18 @@ jobs:
 | `fail-on` | `fail` | Fail the job on findings at or above `fail`, `warn`, or `never`. |
 | `version` | `latest` | The `impedora` npm package version. Pin one so a new release never changes the result for an unchanged board. |
 | `fail-on-empty` | `true` | Fail the job when no board matches `boards`, so a moved KiCad folder can't pass with nothing checked. Set `false` to only warn. |
+| `comment` | `true` | On pull requests in public repositories, post the report as one comment and update it on each push. Needs `pull-requests: write`. Pull requests from forks get a read-only token, so theirs stays in the run summary. Set `false` to turn it off. |
+| `token` | `github.token` | The token used for the comment. |
+
+## Badge
+
+Show that your board is checked. Replace `OWNER/REPO` and the workflow file name with yours (the run summary of a public repository prints this line filled in):
+
+```markdown
+[![Board check](https://img.shields.io/github/actions/workflow/status/OWNER/REPO/board-check.yml?label=board%20check)](https://impedora.com/board-check/)
+```
+
+## Notes
 
 Netclass impedance targets are read from the `.kicad_pro` next to each board. Refill zones in KiCad (press B) before you commit, so the planes are in the file.
 

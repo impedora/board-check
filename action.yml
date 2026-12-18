@@ -17,6 +17,12 @@ inputs:
   fail-on-empty:
     description: 'Fail the job when no KiCad board matches the boards pattern: true or false.'
     default: 'true'
+  comment:
+    description: 'On pull requests in public repositories, post the report as one comment and update it on each push: true or false. Needs pull-requests: write.'
+    default: 'true'
+  token:
+    description: 'Token used to post the pull request comment.'
+    default: ${{ github.token }}
 runs:
   using: composite
   steps:
@@ -30,6 +36,9 @@ runs:
         FAIL_ON: ${{ inputs.fail-on }}
         IMPEDORA_VERSION: ${{ inputs.version }}
         FAIL_ON_EMPTY: ${{ inputs.fail-on-empty }}
+        COMMENT: ${{ inputs.comment }}
+        IMPEDORA_TOKEN: ${{ inputs.token }}
+        ACTION_PATH: ${{ github.action_path }}
       run: |
         shopt -s globstar nullglob
         status=0
@@ -52,8 +61,44 @@ runs:
           echo "::warning::No KiCad board matched: $BOARDS. Nothing was checked."
           exit 0
         fi
+        public=false
+        if [ -n "${GITHUB_EVENT_PATH:-}" ] && [ -f "$GITHUB_EVENT_PATH" ]; then
+          public="$(node -e 'const e=require(process.argv[1]);process.stdout.write(String(!!(e.repository&&e.repository.private===false)))' "$GITHUB_EVENT_PATH" 2>/dev/null || echo false)"
+        fi
+        markdown=false
+        case "$GITHUB_EVENT_NAME" in pull_request|pull_request_target)
+          [ "$COMMENT" = true ] && [ "$public" = true ] && markdown=true ;;
+        esac
+        export REPORT_DIR="${RUNNER_TEMP:-/tmp}/impedora-reports"
+        rm -rf "$REPORT_DIR"; mkdir -p "$REPORT_DIR"
+        i=0
         for b in "${boards[@]}"; do
-          npx --yes "impedora@$version" "$b" --fail-on "$FAIL_ON" || status=1
+          i=$((i+1))
+          if [ "$markdown" = true ]; then
+            set +e
+            npx --yes "impedora@$version" "$b" --fail-on "$FAIL_ON" --markdown | tee "$REPORT_DIR/$(printf '%03d' "$i").md"
+            rc=${PIPESTATUS[0]}
+            set -e
+            [ "$rc" = 0 ] || status=1
+          else
+            npx --yes "impedora@$version" "$b" --fail-on "$FAIL_ON" || status=1
+          fi
           echo
         done
+        if [ "$markdown" = true ]; then
+          node "$ACTION_PATH/comment.js" || true
+        fi
+        if [ "$public" = true ] && [ -n "${GITHUB_STEP_SUMMARY:-}" ] && [ -n "${GITHUB_WORKFLOW_REF:-}" ]; then
+          wf="${GITHUB_WORKFLOW_REF%%@*}"; wf="${wf##*/}"
+          {
+            echo
+            echo '<details><summary>Add a Board check badge to your README</summary>'
+            echo
+            echo '```markdown'
+            echo "[![Board check](https://img.shields.io/github/actions/workflow/status/$GITHUB_REPOSITORY/$wf?label=board%20check)](https://impedora.com/board-check/)"
+            echo '```'
+            echo
+            echo '</details>'
+          } >> "$GITHUB_STEP_SUMMARY"
+        fi
         exit $status
